@@ -1,0 +1,221 @@
+# Import required libraries
+import os
+import cv2
+import numpy as np
+import pandas as pd
+import tensorflow as tf
+import seaborn as sns
+import matplotlib.pyplot as plt
+from tensorflow.keras import layers, models
+from sklearn.model_selection import train_test_split
+from tensorflow.keras.utils import to_categorical
+
+# Constants
+DATASET_PATH = "/content/drive/MyDrive/deepfake11(2)"
+TRAIN_DIR ="/content/drive/MyDrive/deepfake11(2)"
+TEST_DIR = "/content/drive/MyDrive/deepfake11(2)/test"
+CSV_PATH = "/content/drive/MyDrive/deepfake11(2)/real_and_fake.csv"
+IMG_SIZE = (128, 128)  # Resize images to 128x128
+BATCH_SIZE = 32
+EPOCHS = 20
+MAX_FRAMES = 10  # Number of frames to extract from each video
+
+# Function to extract frames from a video
+def load_video_frames(video_path, max_frames=MAX_FRAMES):
+    frames = []
+    cap = cv2.VideoCapture(video_path)
+    frame_count = 0
+    while True:
+        ret, frame = cap.read()
+        if not ret:
+            break
+        frame = cv2.resize(frame, IMG_SIZE)
+        frames.append(frame)
+        frame_count += 1
+        if frame_count >= max_frames:
+            break
+    cap.release()
+    return np.array(frames)
+  
+# Function to load dataset from a directory
+def load_dataset(directory, label):
+    if not os.path.exists(directory):
+        print(f"Directory not found: {directory}")
+        return np.array([]), np.array([])
+
+    data = []
+    labels = []
+    for video_file in os.listdir(directory):
+        video_path = os.path.join(directory, video_file)
+        if not os.path.isfile(video_path):
+            continue
+        frames = load_video_frames(video_path)
+        if len(frames) > 0:
+            data.append(frames)
+            labels.append(label)
+    return np.array(data), np.array(labels)
+
+# Load training data
+real_train_data, real_train_labels = load_dataset("/content/drive/MyDrive/deepfake11(2)/train/real_video", 0)
+fake_train_data, fake_train_labels = load_dataset("/content/drive/MyDrive/deepfake11(2)/train/attack", 1)
+
+# Combine real and fake data
+X_train = np.concatenate((real_train_data, fake_train_data), axis=0)
+y_train = np.concatenate((real_train_labels, fake_train_labels), axis=0)
+
+# Normalize pixel values to [0, 1]
+X_train = X_train / 255.0
+
+# Convert labels to categorical
+y_train = to_categorical(y_train, num_classes=2)
+
+print("Training data shape:", X_train.shape)
+print("Training labels shape:", y_train.shape)
+
+import matplotlib.pyplot as plt
+import seaborn as sns
+import pandas as pd
+
+label_counts = pd.Series(y_train.argmax(axis=1)).value_counts()
+#Bar plot Visualization
+plt.figure(figsize=(8, 6))  # Adjust figure size for better readability
+ax = sns.barplot(x=label_counts.index, y=label_counts.values, palette=["#007bff", "#dc3545"])  # Vibrant blue and red
+
+# Add data labels to the bars
+for p in ax.patches:
+    ax.annotate(f'{p.get_height():.0f}', (p.get_x() + p.get_width() / 2., p.get_height()),
+                ha='center', va='center', fontsize=12, color='white', xytext=(0, 5),  # White text on bars
+                textcoords='offset points')
+
+plt.xticks(ticks=[0, 1], labels=["Real", "Fake"], fontsize=12)  # Increase font size of x-axis labels
+plt.xlabel("Class", fontsize=14)  # Increase font size of x-axis label
+plt.ylabel("Count", fontsize=14)  # Increase font size of y-axis label
+plt.title("Distribution of Real vs Fake Data", fontsize=16)  # Increase font size of title
+plt.grid(axis='y', linestyle='--', alpha=0.7)  # Add gridlines for better readability
+sns.despine()  # Remove top and right spines for cleaner look
+plt.tight_layout()  # Adjust layout to prevent overlapping elements
+plt.show()
+
+# Heatmap of pixel intensities
+avg_frame_real = np.mean(real_train_data, axis=(0, 1, 2)) if len(real_train_data) > 0 else np.zeros((128, 128, 3))
+avg_frame_fake = np.mean(fake_train_data, axis=(0, 1, 2)) if len(fake_train_data) > 0 else np.zeros((128, 128, 3))
+
+plt.figure(figsize=(12, 5))
+plt.subplot(1, 2, 1)
+# Convert the 3D array to 2D by averaging across the color channels
+sns.heatmap(avg_frame_real, cmap="Blues", cbar=True)  # Changed this line
+plt.title("Average Pixel Intensity - Real Videos")
+plt.subplot(1, 2, 2)
+# Convert the 3D array to 2D by averaging across the color channels
+sns.heatmap(avg_frame_fake, cmap="Reds", cbar=True)  # Changed this line
+plt.title("Average Pixel Intensity - Fake Videos")
+plt.show()
+
+# Load testing data
+real_test_data, real_test_labels = load_dataset("/content/drive/MyDrive/deepfake11(2)/test/real_video", 0)
+fake_test_data, fake_test_labels = load_dataset("/content/drive/MyDrive/deepfake11(2)/train/attack", 1)
+
+# Combine real and fake data
+X_test = np.concatenate((real_test_data, fake_test_data), axis=0)
+y_test = np.concatenate((real_test_labels, fake_test_labels), axis=0)
+
+# Normalize pixel values to [0, 1]
+X_test = X_test / 255.0
+
+# Convert labels to categorical
+y_test = to_categorical(y_test, num_classes=2)
+
+print("Testing data shape:", X_test.shape)
+print("Testing labels shape:", y_test.shape)
+
+#Scatter Plot Visualization
+avg_frame_real = np.mean(real_train_data, axis=(0, 1, 2)) if len(real_train_data) > 0 else np.zeros((128, 128, 3))
+avg_frame_fake = np.mean(fake_train_data, axis=(0, 1, 2)) if len(fake_train_data) > 0 else np.zeros((128, 128, 3))
+
+# Scatter plot comparison for test dataset
+plt.figure(figsize=(12, 5))
+plt.subplot(1, 2, 1)
+
+# Calculate the mean for each video in real_test_data
+real_test_means = np.mean(real_test_data, axis=(1, 2, 3))
+
+# Reshape real_test_means to have the same length as the x-axis
+real_test_means = real_test_means.reshape(-1) # Reshape to 1D
+def build_lstm_model(input_shape):
+    model = models.Sequential([
+        layers.TimeDistributed(layers.Conv2D(32, (3, 3), activation='relu'), input_shape=input_shape),
+        layers.TimeDistributed(layers.MaxPooling2D((2, 2))),
+        layers.TimeDistributed(layers.Conv2D(64, (3, 3), activation='relu')),
+        layers.TimeDistributed(layers.MaxPooling2D((2, 2))),
+        layers.TimeDistributed(layers.Conv2D(128, (3, 3), activation='relu')),
+        layers.TimeDistributed(layers.MaxPooling2D((2, 2))),
+        layers.TimeDistributed(layers.Flatten()),
+        layers.LSTM(128),  # LSTM layer
+        layers.Dense(128, activation='relu'),
+        layers.Dropout(0.5),
+        layers.Dense(2, activation='softmax')
+    ])
+    return model
+# Input shape for the LSTM model
+input_shape = (MAX_FRAMES, IMG_SIZE[0], IMG_SIZE[1], 3)
+
+# Create and compile the LSTM model
+lstm_model = build_lstm_model(input_shape)
+lstm_model.compile(optimizer='adam', loss='categorical_crossentropy', metrics=['accuracy'])
+
+# Print model summary
+lstm_model.summary()
+
+
+# Train the LSTM model
+history = lstm_model.fit(
+    X_train,
+    y_train,
+    epochs=EPOCHS,
+    batch_size=BATCH_SIZE,
+    validation_data=(X_test, y_test),
+)
+
+# Evaluate the model
+test_loss, test_acc = lstm_model.evaluate(X_test, y_test)
+print(f"Test Accuracy: {test_acc:.4f}")
+
+# Save the model
+lstm_model.save("deepfake_detection_model.h5")
+print("Model saved as Advance_deepfake_detection_model.h5")
+
+# Function to predict if a video is real or fake
+def predict_video(video_path, model):
+    frames = load_video_frames(video_path)
+
+    # Check if frames were loaded successfully
+    if frames.size == 0:  # Check if the array is empty
+        print(f"Error: Could not load frames from video: {video_path}")
+        return "Error: Could not process video"
+
+    frames = (frames / 255.0)*100
+    # Pad or truncate frames to match expected input shape
+    if frames.shape[0] < MAX_FRAMES:
+        # Pad with zeros if fewer frames
+        padding_shape = (MAX_FRAMES - frames.shape[0], IMG_SIZE[0], IMG_SIZE[1], 3)
+        frames = np.concatenate([frames, np.zeros(padding_shape)], axis=0)
+    elif frames.shape[0] > MAX_FRAMES:
+        # Truncate if more frames
+        frames = frames[:MAX_FRAMES]
+
+    prediction = lstm_model.predict(np.array([frames]))
+    if np.argmax(prediction) == 0:
+        return "Real"
+    else:
+        return "Fake"
+
+# FIVE FILE PATHS RANDOMLY
+video_to_predict1 ="/content/drive/MyDrive/deepfake11(2)/test/real_video/56.mp4"
+video_to_predict2 ="/content/drive/MyDrive/deepfake11(2)/test/attack/57.mp4"
+result_1 = predict_video(video_to_predict1, lstm_model)
+result_2 = predict_video(video_to_predict2, lstm_model
+print(f"The video is predicted to be: {result_1}")
+print(f"The video is predicted to be: {result_2}")
+video_path=input("Enter the video path:")
+result=predict_video(video_path,lstm_model)
+print(f"The video is predicted to be:{result}")
